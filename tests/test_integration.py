@@ -115,6 +115,11 @@ class StubGeoSAM2:
         r = lambda *s: torch.randn(*s, generator=self._g)
         return r(b, 64, h, w), [r(1, 64, h, w)]
 
+    def encode_object_pointer(self, pix, pix_pos, mask_hr,
+                              high_res_features=None):
+        """Stub of the Q11 path: pass-2 pointers come from the pass-2 model."""
+        return torch.randn(pix.shape[0], 256, generator=self._g)
+
     def graph_conditioned_sam_heads(self, pix_feat, pix_pos, entries,
                                     deltas_xy, scale_ratios, point_inputs,
                                     high_res_features=None,

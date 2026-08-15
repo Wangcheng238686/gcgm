@@ -36,7 +36,7 @@
 | C4 | 整合为**单步 Union-Find**（按更小 nid 挂靠，确定性），不做迭代重估 | 防 transitive mega-segment |
 | C5 | 节点过滤：score ≥ **0.3** + NMS IoU **0.5**、每 tile 上限 300 | `FirstPassConfig` |
 | C6 | `cls_logits` 布局约定：**背景类在最后一位**（mmdet 约定），图特征用前 K 维 softmax | 若换 detectotron 约定需改 `InstanceNode.class_probs` |
-| C7 | `obj_token` 默认取**检测器 RoI 特征**（256 维，可选）；stub/缺省时可空 | 换成 SAM2 obj_ptr 只需在 detect_fn 里填充 |
+| C7 | `obj_token` 取 **SAM2 obj_ptr**（grilling Q8 确认，替代原"RoI 特征"默认）：E_corr 配对用**第一遍 b+ 自己的** obj_ptr（同模型内自洽）；第二遍记忆的指针由 **l 模型在邻居对齐 crop 上现算**（`GeoSAM2Base.encode_object_pointer`，随 bank 缓存），pass-1 token 永不进入 pass-2 记忆通路（两遍异构模型 token 空间不同，见 J-Q11） | 两遍异构下的空间自洽；RoI 特征降级为消融对照 |
 
 ## D. 记忆与第二遍（gcgm/memory/，gcgm/models/geo_base.py, refiner.py）
 
@@ -116,3 +116,33 @@ GPU 常驻即可，超大图可调 `RefinerConfig.bank_capacity`）。
 | N8 | minor | 记忆缓存 bf16 存储 + `RefinerConfig.bank_capacity=4096` 可配置（CPU offload 记录为已知未修，见上） |
 
 修复后测试 **42/42 通过**。
+
+## J. 用户确认记录（grilling 会话，2026-08-15）
+
+方法论：mattpocock/skills 的 grill-me/grilling（设计树 + 前沿轮次拷问，skill 已存
+`.zcode/skills/grilling/SKILL.md`）。15 题全部落定，以下结论**优先于上文同主题的默认值**：
+
+| 题 | 决策 | 用户确认的结论 |
+|---|---|---|
+| Q1 | 数据集 | iSAID，**用户手动下载**，到位后先做 smoke；不用 WHU/NWPU 替代 |
+| Q2 | 算力 | 笔记本 1660Ti（仅 CPU 验证/小探针）；**服务器 4×RTX 4090**（DDP、hiera_l、全部基线可行） |
+| Q3 | A2 | tile core **重叠 25%** 维持 |
+| Q4 | D9 | 第二遍 **training-free** 作为方法主张（LoRA 仅 G3 失败后手） |
+| Q5 | B3 | P0 **decoder 冻结起步**，G1 掉点 1-2 以上再解冻 |
+| Q6 | B2 | 第一遍 **hiera_b+**、第二遍 **hiera_l**（异构两遍=效率卖点） |
+| Q7 | C2 | E_corr **双轨**：heuristic 先跑通 G2，数据到位即换 MLP |
+| Q8 | C7 | 外观 token 切换 **SAM2 obj_ptr**（见 C7 修订） |
+| Q9 | E1 | 拼接**单最优观察 + 分数仲裁、拒绝并集**维持 |
+| Q10 | 论文 | 按**主会（CVPR/ICCV 级）**设计：boundary AP、顺序不变性、graph vs post-hoc、双记忆分流四组核心实验不可裁 |
+| Q11 | token 空间 | **选项一**：两遍异构、各空间自洽——E_corr 用 b+ obj_ptr；pass-2 记忆指针由 l 现算（`encode_object_pointer`，已实现并测试）；备选"两遍同 l"被否 |
+| Q12 | isaid_prep | **训练侧**丢弃相交 <32×32px 或 <10% 面积的碎片；**评测侧**全量保留（含 gid）；切片复用 `TileGrid` 单一事实来源 |
+| Q13 | B7 | **batch 2/GPU × 4 = global 8，AdamW 1e-4，100 epochs 先行**；不开 auto-scale（G1 可比性优先） |
+| Q14 | 基线 | **三个全跑**：sam-mosaic 原版 + 我们 posthoc 模式 + RSPrompter(SAM-vit-h) 同协议复现 |
+| Q15 | 提前探针 | **批准**：数据/服务器到位前，本机跑"有/无 identity memory"定性对照（sam2.1 真实权重，`experiments/qualitative_probe.py`，论文图素材复用） |
+
+**遗留到实验后再 grill 的**（依赖 G2/G3 数据，届时再开一轮）：C3 边阈值语义、
+D2 触发阈值、D10 准入阈值、E3 融合域（logits vs posterior）消融取舍。
+
+**Q11 代码改造已落地**：`GeoSAM2Base.encode_object_pointer`（mask 作为 dense
+prompt 走原生 `_forward_sam_heads` 拿本模型 token）+ refiner 邻居路径接入 + stub
+更新；真实 sam2 端到端测试覆盖该路径。

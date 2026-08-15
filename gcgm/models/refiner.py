@@ -116,6 +116,19 @@ class GeoSAM2Refiner:
                     ncrop.paste_fragment(nb.frag, S).astype(np.float32) * 20.0 - 10.0
                 ).unsqueeze(0).unsqueeze(0).to(device)            # logits ~0/1
                 mem_feat, mem_pos = self.geo.encode_identity_memory(n_pix, n_mask)
+                # object pointer in the PASS-2 model's own token space
+                # (grilling Q11): decode the neighbour's crop+mask through
+                # the pass-2 SAM head; pass-1 tokens never enter this path
+                n_high = list(n_backbone["backbone_fpn"][:2]) \
+                    if getattr(self.geo.sam2, "use_high_res_features_in_sam",
+                               False) else None
+                if hasattr(self.geo, "encode_object_pointer"):
+                    n_ptr = self.geo.encode_object_pointer(
+                        n_pix, n_backbone["vision_pos_enc"][-1], n_mask,
+                        high_res_features=n_high)
+                else:  # foreign stubs without the method
+                    n_ptr = _as_tensor(nb.obj_token).to(device) \
+                        if nb.obj_token is not None else None
                 # _encode_new_memory returns (features[B,Cm,h,w], pos list);
                 # normalise every entry to the single-level tensor [1,Cm,h,w]
                 pos_tensor = mem_pos[-1] if isinstance(mem_pos, (list, tuple)) else mem_pos
@@ -123,8 +136,7 @@ class GeoSAM2Refiner:
                     nid=nb.nid,
                     maskmem_features=mem_feat[0].to(torch.bfloat16),
                     maskmem_pos_enc=pos_tensor[-1:].to(torch.bfloat16),
-                    obj_ptr=(_as_tensor(nb.obj_token).to(device)
-                             if nb.obj_token is not None
+                    obj_ptr=(n_ptr if n_ptr is not None
                              else torch.zeros(256, device=device)),
                     cls_logits=nb.cls_logits, iou_score=nb.score,
                     centroid_g=nb.centroid_g, scale=nb.scale(),

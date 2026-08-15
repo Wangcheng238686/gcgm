@@ -118,6 +118,28 @@ class GeoSAM2Base(nn.Module):
             is_mask_from_pts=False,
         )
 
+    @torch.no_grad()
+    def encode_object_pointer(self, pix_feat: torch.Tensor,
+                              pix_pos: torch.Tensor, mask_hr: torch.Tensor,
+                              high_res_features: Optional[List[torch.Tensor]] = None
+                              ) -> torch.Tensor:
+        """Object pointer in THIS model's token space (grilling Q11).
+
+        Decodes (aligned-crop feature, mask) through the SAM head with the
+        mask as the dense prompt (native mask-input path) and returns the
+        projected output token [256]. Pass-2 memories must carry pointers
+        computed by the pass-2 model itself; pass-1 pointers (from the
+        smaller pass-1 model) only serve E_corr matching, never this path.
+        """
+        (_lrm, _hrm, _ious, _low, _high, obj_ptr, _osl) = \
+            self.sam2._forward_sam_heads(
+                backbone_features=pix_feat,
+                point_inputs=None,
+                mask_inputs=mask_hr,
+                high_res_features=high_res_features,
+                multimask_output=False)
+        return obj_ptr[0]
+
     # -- memory read + decode (the core) ----------------------------------------
     @torch.no_grad()
     def graph_conditioned_sam_heads(
