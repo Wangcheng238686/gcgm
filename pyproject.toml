@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gcgm"
+version = "0.1.0"
+description = "Graph-Conditioned Geospatial Memory for SAM2-based multi-class instance segmentation on ultra-large remote sensing imagery"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.24",
+    "torch>=2.0",
+]
+
+[project.optional-dependencies]
+# Full training / inference stack (target GPU box, Python >= 3.10 recommended by sam2)
+sam2 = ["sam2 @ git+https://github.com/facebookresearch/sam2.git", "hydra-core", "iopath"]
+mmdet = ["mmengine>=0.10", "mmdet>=3.3", "mmcv>=2.1"]
+eval = ["scipy>=1.10", "pycocotools>=2.0.7", "rasterio>=1.3"]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+include = ["gcgm*"]

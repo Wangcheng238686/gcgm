@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Environments / tooling
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Training / inference artifacts
+work_dirs/
+ckpts/
+gcgm_out/
+pretrain/
+*.pt
+*.pth
+*.ckpt
+
+# Data (out of scope for this repo)
+data/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

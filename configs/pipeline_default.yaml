@@ -1,0 +1,34 @@
+# GCGM two-pass inference pipeline defaults (yaml consumed by
+# tools/infer_large_image.py; every value maps to a code default).
+
+tile_size: 1024        # SAM2 input size
+overlap: 256           # 25% overlap between tile cores
+context: 64            # padded context pixels around each core
+border_band: 64        # band width for border_ratio / AP_boundary
+
+mode: refine           # refine | posthoc
+traversal: raster      # pass-1 enumeration order (result must be invariant)
+
+# pass 1
+score_thr: 0.3
+nms_iou: 0.5
+max_per_tile: 300
+
+# E_corr graph
+corr_threshold: 0.5    # matched-pair score to keep an edge
+corr_scorer: heuristic # heuristic | mlp:<ckpt.pt>
+
+# pass 2 refiner
+crop_size: 1024        # aligned crop size
+top_k: 2               # E_corr neighbours retrieved per instance
+min_edge_p: 0.5
+trigger_border_ratio: 0.05
+trigger_edge_p: 0.5
+use_obj_ptr: true
+
+# models
+sam2_cfg_file: configs/sam2.1/sam2.1_hiera_b+.yaml
+sam2_ckpt: pretrain/sam2.1_hiera_base_plus.pt   # pass-2 (memory) model
+detector_ckpt: work_dirs/gcgm/p0-anchor/best_coco_segm_mAP_epoch_100.pth
+
+device: cuda
